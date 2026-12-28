@@ -28,6 +28,7 @@
 #include "flight_state.h"
 #include "control.h"
 #include "dashboard.h"
+#include "flight_log.h"
 
 
 //  Note
@@ -60,6 +61,7 @@ void setup() {
  // Inisialisasi Pheriperal
     Serial.begin(SERIAL_BAUD);
     Wire.begin(SDA_PIN, SCL_PIN);
+    Wire.setClock(100000);
 
 
 //inisialisasi Pin
@@ -119,6 +121,9 @@ void setup() {
             set_Heading_Ref();
         }
     }
+    // ... init sensor, timer, kalibrasi seperti biasa ...
+    init_Flight_Log();
+    set_Logging_Aktif(true); // opsional: langsung rekam saat drop test dimulai
 }
 
 
@@ -138,9 +143,11 @@ void loop() {
 
     update_LED_BNO();
     baca_Perintah_Serial();
-
+    loop_Web_Log();
     if (Sensor_Update) {                // 100 Hz dari timer
         Sensor_Update = false;
+
+        
 
         static unsigned long waktu_lalu = micros();
         unsigned long sekarang = micros();
@@ -153,6 +160,7 @@ void loop() {
         update_State();                 // 4. state penerbangan
         update_Key_PID();               // 5. PID 0 atau PID 1
         update_Kontrol(dt);             // 6. gerakkan flap
+        update_Flight_Log(); // pencatatan Log hanya ketika Data sudah terekam
     }
 
     update_Dashboard();
