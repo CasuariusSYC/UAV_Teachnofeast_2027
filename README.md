@@ -1,80 +1,84 @@
 # UAV Flight Controller — Rocket Glider
 
-Firmware kendali penerbangan UAV/Rocket Glider berbasis **ESP32**, menggunakan sensor fusion **BNO055 + BMP280**, quaternion-based attitude processing, PID control, dan flight state management.
+Program kendali penerbangan UAV/Rocket Glider berbasis ESP32. Program ini menggunakan sensor BNO055 dan BMP280 untuk membaca orientasi, percepatan, tekanan udara, serta memperkirakan kondisi penerbangan.
 
-Project ini dikembangkan untuk eksperimen sistem kendali penerbangan, pemrosesan sensor, dan embedded flight controller.
+Sistem ini dikembangkan sebagai bagian dari pembelajaran dan pengembangan teknologi embedded system, sensor fusion, dan sistem kendali penerbangan.
 
 ---
 
-## Table of Contents
+## Daftar Isi
 
-- [Features](#features)
-- [System Architecture](#system-architecture)
-- [Project Structure](#project-structure)
-- [Hardware Requirements](#hardware-requirements)
-- [Pin Configuration](#pin-configuration)
-- [Installation](#installation)
-- [Program Workflow](#program-workflow)
-- [Flight State](#flight-state)
-- [Calibration](#calibration)
-- [Serial Dashboard](#serial-dashboard)
-- [Configuration](#configuration)
+- [Fitur Utama](#fitur-utama)
+- [Arsitektur Sistem](#arsitektur-sistem)
+- [Struktur File](#struktur-file)
+- [Kebutuhan Hardware](#kebutuhan-hardware)
+- [Konfigurasi Pin](#konfigurasi-pin)
+- [Instalasi](#instalasi)
+- [Alur Kerja Program](#alur-kerja-program)
+- [Status Penerbangan](#status-penerbangan)
+- [Kalibrasi Sensor](#kalibrasi-sensor)
+- [Monitoring Serial](#monitoring-serial)
+- [Pengaturan Program](#pengaturan-program)
 - [Troubleshooting](#troubleshooting)
-- [Development Roadmap](#development-roadmap)
+- [Pengembangan Selanjutnya](#pengembangan-selanjutnya)
 
 ---
 
-## Features
+## Fitur Utama
 
-| Feature | Description |
+| Fitur | Keterangan |
 |---|---|
-| Absolute Orientation | BNO055 with NDOF sensor fusion |
-| Quaternion Processing | Attitude representation using quaternion |
-| Sensor Fusion | BMP280 and BNO055 data processing |
-| Extended Kalman Filter | Altitude estimation |
-| Adaptive Noise Rejection | Adaptive barometric noise modeling |
-| Automatic Calibration | Sensor calibration and reference initialization |
-| Flight State Machine | State-based flight management |
-| PID Controller | Attitude control architecture |
-| Elevon Mixing | Dual-servo control interface |
-| Serial Dashboard | Real-time sensor and system monitoring |
-| Mounting Calibration | Compensation for IMU installation orientation |
+| Pembacaan Orientasi | Menggunakan BNO055 untuk membaca orientasi UAV |
+| Quaternion | Menggunakan quaternion untuk merepresentasikan orientasi |
+| Sensor Fusion | Menggabungkan data dari BNO055 dan BMP280 |
+| Extended Kalman Filter | Digunakan untuk memperkirakan ketinggian |
+| Filter Sensor | Mengurangi noise pada pembacaan sensor |
+| Kalibrasi Otomatis | Mengatur nilai awal dan referensi sensor |
+| Flight State Machine | Mengatur status penerbangan berdasarkan kondisi UAV |
+| PID Controller | Sistem kendali untuk mengatur orientasi |
+| Elevon Mixing | Mengatur keluaran dua servo |
+| Serial Dashboard | Menampilkan data sensor secara langsung |
+| Mounting Calibration | Mengoreksi perbedaan posisi pemasangan sensor |
 
 ---
 
-## System Architecture
+## Arsitektur Sistem
+
+Sistem dibagi menjadi beberapa bagian agar program lebih mudah dikembangkan dan diperbaiki.
 
 ```text
-                  ESP32 FLIGHT CONTROLLER
+                 ESP32 FLIGHT CONTROLLER
                             |
-             +--------------+--------------+
-             |                             |
-          BNO055                         BMP280
-          (I2C)                           (I2C)
-             |                             |
-             +-------------+---------------+
-                           |
-                      SENSOR LAYER
-                           |
-                    FILTER PROCESSING
-                    - Moving Average
-                    - Kalman Filter
-                    - Extended Kalman Filter
-                           |
-                    FLIGHT STATE MANAGER
-                           |
-                    CONTROL PROCESSING
-                           |
-                     SERVO INTERFACE
-                           |
-                     SYSTEM MONITOR
-                     - Serial Dashboard
-                     - LED Indicator
+              +-------------+-------------+
+              |                           |
+           BNO055                      BMP280
+           (I2C)                        (I2C)
+              |                           |
+              +-------------+-------------+
+                            |
+                       SENSOR LAYER
+                            |
+                      FILTER PROCESSING
+                      - Moving Average
+                      - Kalman Filter
+                      - Extended Kalman Filter
+                            |
+                     FLIGHT STATE MACHINE
+                            |
+                       CONTROL SYSTEM
+                            |
+                       SERVO OUTPUT
+                            |
+                      SYSTEM MONITOR
+                      - Serial Dashboard
+                      - LED Indicator
 ```
 
 ---
 
-## Project Structure
+## Struktur File
+
+Program dibagi menjadi beberapa file dengan fungsi yang berbeda.
 
 ```text
 UAV_Teachnofeast_2027/
@@ -101,35 +105,35 @@ UAV_Teachnofeast_2027/
     └── dashboard.cpp
 ```
 
-### Module Description
+### Fungsi Setiap File
 
-| Module | Responsibility |
+| File | Fungsi |
 |---|---|
-| `config.h` | System configuration and parameters |
-| `types.h` | Data structures and enumerations |
-| `variables.cpp` | Global variables and object initialization |
-| `sensor.cpp` | Sensor acquisition |
-| `filter.cpp` | Filtering and estimation |
-| `kalibrasi.cpp` | Sensor calibration |
-| `flight_state.cpp` | Flight state management |
-| `control.cpp` | Control processing |
-| `dashboard.cpp` | Serial monitoring |
-| `Flight_UAV.ino` | Main firmware entry point |
+| `config.h` | Menyimpan pengaturan dan parameter program |
+| `types.h` | Menyimpan tipe data dan struktur program |
+| `variables.h/.cpp` | Menyimpan variabel global dan objek sensor |
+| `sensor.h/.cpp` | Mengatur pembacaan sensor |
+| `filter.h/.cpp` | Mengolah dan menyaring data sensor |
+| `kalibrasi.h/.cpp` | Mengatur proses kalibrasi |
+| `flight_state.h/.cpp` | Mengatur status penerbangan |
+| `control.h/.cpp` | Mengatur proses kendali |
+| `dashboard.h/.cpp` | Menampilkan data melalui Serial Monitor |
+| `Flight_UAV.ino` | Program utama |
 
 ---
 
-## Hardware Requirements
+## Kebutuhan Hardware
 
-| Component | Description |
+| Komponen | Keterangan |
 |---|---|
-| MCU | ESP32-WROOM-32 |
+| Mikrokontroler | ESP32-WROOM-32 |
 | IMU | BNO055 |
 | Barometer | BMP280 |
-| Actuator Interface | 2× Micro Servo |
-| Indicator | LED |
-| Power | Regulated power supply |
+| Aktuator | 2 buah servo |
+| Indikator | LED |
+| Catu Daya | Sumber daya dengan tegangan yang sesuai |
 
-### Required Libraries
+### Library yang Dibutuhkan
 
 ```text
 Adafruit BNO055
@@ -139,126 +143,139 @@ ESP32Servo
 Wire
 ```
 
+Library dapat dipasang melalui Arduino IDE pada menu Library Manager.
+
 ---
 
-## Pin Configuration
+## Konfigurasi Pin
 
-| Function | GPIO | Interface |
+Berikut konfigurasi pin yang digunakan dalam program.
+
+| Fungsi | GPIO | Keterangan |
 |---|---:|---|
-| SDA | 21 | I2C |
-| SCL | 22 | I2C |
-| Left Servo | 5 | PWM |
-| Right Servo | 19 | PWM |
-| BNO Indicator | 2 | Digital Output |
+| SDA | 21 | Jalur data I2C |
+| SCL | 22 | Jalur clock I2C |
+| Servo Kiri | 5 | Keluaran PWM |
+| Servo Kanan | 19 | Keluaran PWM |
+| LED BNO | 2 | Indikator status sensor |
 
-### I2C Addresses
+### Alamat I2C
 
-| Sensor | Address |
+| Sensor | Alamat |
 |---|---|
 | BNO055 | `0x28` |
 | BMP280 | `0x76` |
 
 ---
 
-## Installation
+## Instalasi
 
 ### 1. Clone Repository
+
+Buka CMD atau terminal, kemudian jalankan:
 
 ```bash
 git clone https://github.com/CasuariusSYC/UAV_Teachnofeast_2027.git
 ```
 
-### 2. Open Project
+### 2. Buka Project
 
-Open the project using Arduino IDE.
+Buka folder project menggunakan Arduino IDE.
 
-Select the ESP32 board configuration matching your hardware.
+### 3. Install Library
 
-### 3. Install Dependencies
+Pasang semua library yang dibutuhkan melalui Library Manager.
 
-Install the required libraries through Arduino Library Manager.
+### 4. Hubungkan ESP32
 
-### 4. Compile and Upload
+Hubungkan ESP32 ke komputer dan pilih board serta port COM yang sesuai.
 
-Connect the ESP32 and select the appropriate COM port.
+### 5. Upload Program
 
-### 5. Serial Monitoring
+Lakukan proses compile dan upload melalui Arduino IDE.
 
-Open Serial Monitor with:
+### 6. Buka Serial Monitor
+
+Gunakan baud rate:
 
 ```text
-Baud Rate: 115200
+115200
 ```
 
 ---
 
-## Program Workflow
+## Alur Kerja Program
 
-The firmware is organized into several processing layers:
+Secara umum, program bekerja melalui beberapa tahap:
 
-1. **Initialization Layer**
-   - Initialize I2C.
-   - Initialize sensors.
-   - Initialize actuator interfaces.
-   - Initialize calibration parameters.
+1. **Inisialisasi**
+   - Mengaktifkan komunikasi I2C.
+   - Menginisialisasi sensor.
+   - Menyiapkan servo dan LED.
+   - Menyiapkan variabel program.
 
-2. **Sensor Layer**
-   - Acquire IMU data.
-   - Acquire barometric data.
-   - Process orientation and acceleration measurements.
+2. **Pembacaan Sensor**
+   - Membaca orientasi dari BNO055.
+   - Membaca percepatan.
+   - Membaca tekanan dan suhu dari BMP280.
 
-3. **Estimation Layer**
-   - Apply filtering.
-   - Process sensor measurements.
-   - Estimate altitude-related states.
+3. **Pengolahan Data**
+   - Menyaring data sensor.
+   - Mengolah data orientasi.
+   - Memperkirakan ketinggian menggunakan sensor fusion.
 
-4. **Flight Management Layer**
-   - Maintain flight state information.
-   - Monitor system status.
+4. **Pengelolaan Status Penerbangan**
+   - Memantau perubahan kondisi penerbangan.
+   - Memperbarui status sistem.
 
-5. **Monitoring Layer**
-   - Publish telemetry through Serial.
-   - Monitor sensor availability and system status.
+5. **Monitoring**
+   - Menampilkan data melalui Serial Monitor.
+   - Memantau kondisi sensor dan sistem.
 
 ---
 
-## Flight State
+## Status Penerbangan
 
-The firmware uses a state-based architecture.
+Program menggunakan sistem yang disebut Flight State Machine. Sistem ini membagi kondisi penerbangan menjadi beberapa status.
 
-| State | Description |
+| Status | Keterangan |
 |---|---|
-| `PRE_LAUNCH` | Ground initialization state |
-| `ASCENT` | Ascending state |
-| `APOGEE` | Peak altitude event |
-| `DESCENT` | Descending state |
-| `LANDED` | Ground detection state |
+| `PRE_LAUNCH` | UAV masih berada di darat |
+| `ASCENT` | UAV sedang mengalami kenaikan ketinggian |
+| `APOGEE` | Titik tertinggi penerbangan |
+| `DESCENT` | UAV sedang mengalami penurunan ketinggian |
+| `LANDED` | UAV terdeteksi sudah berada di darat |
+
+Setiap status memiliki kondisi tertentu yang digunakan untuk menentukan perubahan ke status berikutnya.
 
 ---
 
-## Calibration
+## Kalibrasi Sensor
 
-The system includes sensor initialization and calibration processes.
+Kalibrasi dilakukan untuk mendapatkan nilai awal dan referensi sensor sebelum sistem digunakan.
 
-### Sensor Calibration
+### Kalibrasi Sensor Otomatis
 
-- BNO055 orientation reference.
-- Gyroscope calibration.
-- Acceleration reference.
-- BMP280 ground pressure reference.
-- Barometric noise estimation.
+Proses ini mencakup:
 
-### Mounting Calibration
+- Kalibrasi gyroscope BNO055.
+- Pengaturan referensi gravitasi.
+- Pengambilan tekanan udara awal BMP280.
+- Pengukuran noise sensor.
 
-Provides compensation for the difference between the IMU coordinate orientation and the vehicle body coordinate system.
+### Kalibrasi Posisi Pemasangan
+
+Kalibrasi ini digunakan untuk menyesuaikan pembacaan BNO055 dengan posisi pemasangannya pada badan UAV.
+
+Dengan demikian, orientasi yang dibaca sensor dapat disesuaikan dengan koordinat badan UAV.
 
 ---
 
-## Serial Dashboard
+## Monitoring Serial
 
-The system provides real-time monitoring through Serial Monitor.
+Program menyediakan tampilan data secara langsung melalui Serial Monitor.
 
-Example telemetry format:
+Contoh format data:
 
 ```text
 PRE_LAUNCH PID0 BNO:1 BMP:1 CAL:3333 |
@@ -270,73 +287,80 @@ ERR 0.0 0.0 |
 FLAP 0.0 0.0
 ```
 
-| Parameter | Description |
+### Keterangan Data
+
+| Parameter | Keterangan |
 |---|---|
-| RPY | Roll, Pitch, Yaw |
-| Q | Quaternion components |
-| P | Atmospheric pressure |
-| T | Temperature |
-| ALT | Estimated altitude |
-| VZ | Vertical velocity estimate |
-| ACC | Dynamic acceleration |
-| ERR | Attitude error |
-| FLAP | Servo output monitoring |
+| `PRE_LAUNCH` | Status penerbangan |
+| `PID0 / PID1` | Mode PID |
+| `BNO` | Status pembacaan BNO055 |
+| `BMP` | Status pembacaan BMP280 |
+| `CAL` | Status kalibrasi sensor |
+| `RPY` | Roll, Pitch, dan Yaw |
+| `Q` | Nilai quaternion |
+| `P` | Tekanan udara |
+| `T` | Suhu |
+| `ALT` | Perkiraan ketinggian |
+| `VZ` | Perkiraan kecepatan vertikal |
+| `ACC` | Percepatan dinamis |
+| `ERR` | Error orientasi |
+| `FLAP` | Data posisi flap |
 
 ---
 
-## Configuration
+## Pengaturan Program
 
-System parameters are organized in `config.h`.
+Sebagian besar pengaturan program ditempatkan pada file `config.h`.
 
-Configuration categories include:
+Beberapa pengaturan yang tersedia:
 
-- Sensor configuration.
-- Sampling intervals.
-- Filter parameters.
-- Calibration settings.
-- Control parameters.
-- Servo configuration.
-- System thresholds.
+- Konfigurasi pin.
+- Interval pembacaan sensor.
+- Parameter filter.
+- Pengaturan kalibrasi.
+- Parameter PID.
+- Pengaturan servo.
+- Batas perubahan status penerbangan.
 
-Centralized configuration makes the firmware easier to maintain and modify.
+Pemisahan ini bertujuan agar perubahan parameter dapat dilakukan tanpa harus mengubah banyak bagian program.
 
 ---
 
 ## Troubleshooting
 
-| Problem | Possible Cause |
+| Masalah | Kemungkinan Penyebab |
 |---|---|
-| BNO055 not detected | I2C wiring or address |
-| BMP280 not detected | Incorrect I2C address |
-| Calibration instability | Sensor movement during calibration |
-| Servo not responding | PWM configuration or power supply |
-| Unstable sensor readings | Measurement noise or incorrect filtering |
-| Serial output unavailable | Incorrect COM port or baud rate |
+| BNO055 tidak terdeteksi | Kesalahan wiring atau alamat I2C |
+| BMP280 tidak terdeteksi | Alamat I2C tidak sesuai |
+| Kalibrasi tidak stabil | Sensor bergerak selama proses kalibrasi |
+| Servo tidak bergerak | Masalah PWM atau catu daya |
+| Pembacaan sensor berisik | Noise atau pengaturan filter |
+| Serial Monitor tidak menampilkan data | Port COM atau baud rate tidak sesuai |
 
 ---
 
-## Development Roadmap
+## Pengembangan Selanjutnya
 
-Potential future improvements:
+Beberapa fitur yang direncanakan untuk pengembangan berikutnya:
 
-- [ ] Wireless telemetry.
-- [ ] SD card data logging.
-- [ ] Ground Station GUI.
-- [ ] Blackbox flight data analysis.
-- [ ] GPS integration.
-- [ ] Sensor redundancy.
-- [ ] Advanced state estimation.
-- [ ] Hardware-level safety monitoring.
+- [ ] Telemetri melalui WiFi.
+- [ ] Penyimpanan data menggunakan SD Card.
+- [ ] Pembuatan Ground Station GUI.
+- [ ] Blackbox untuk menyimpan data penerbangan.
+- [ ] Integrasi GPS.
+- [ ] Redundansi sensor.
+- [ ] Pengembangan sistem estimasi.
+- [ ] Peningkatan sistem keamanan hardware.
 
 ---
 
-## Design Principles
+## Prinsip Pengembangan
 
-1. **Modular Architecture** — Each subsystem has its own responsibility.
-2. **Sensor Fusion** — Multiple sensor sources are used for state estimation.
-3. **Quaternion Representation** — Orientation is represented without Euler-angle singularities.
-4. **State-Based Architecture** — System behavior is organized around explicit states.
-5. **Maintainability** — Configuration and processing modules are separated.
+1. **Modularitas:** Setiap bagian program memiliki tugas masing-masing.
+2. **Sensor Fusion:** Menggunakan beberapa sumber data untuk mendapatkan perkiraan kondisi sistem.
+3. **Quaternion:** Menggunakan quaternion untuk merepresentasikan orientasi.
+4. **State Machine:** Mengatur alur kerja berdasarkan kondisi sistem.
+5. **Maintainability:** Membuat program lebih mudah diperiksa, diperbaiki, dan dikembangkan.
 
 ---
 
@@ -344,17 +368,12 @@ Potential future improvements:
 
 **Andree**
 
-Electronic Engineering Student  
+Mahasiswa Teknik Elektronika  
 Politeknik Elektronika Negeri Surabaya (PENS)
+Divisi Hardware EEPISAT
 
-**Project:** UAV Teachnofeast 2027
+Project: UAV Glider Teachnofeast 2027
 
 ---
-
-## Disclaimer
-
-This project is intended for educational and research purposes.
-
-The firmware is experimental and should not be considered flight-certified. Sensor estimation, control behavior, actuator interfaces, and hardware safety mechanisms require independent verification before any real-world operation.
 
 **Repository:** [UAV_Teachnofeast_2027](https://github.com/CasuariusSYC/UAV_Teachnofeast_2027)
