@@ -10,7 +10,7 @@ Servo Servo_kiri;
 Servo Servo_kanan;
 
 // state & flag
-FlightState state_sekarang = PRE_LAUNCH;
+FlightState state_sekarang = ASCENT; // ASCENT karena kita nggk test pake roket tapi langsung di jatuhin vertikal
 BNO_FlagType BNO_Flag = BNO_ERROR;
 BMP_Flag BMP_Status = BMP_ERROR;
 

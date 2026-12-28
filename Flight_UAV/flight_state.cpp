@@ -6,6 +6,9 @@
 #include "control.h"
 #include "filter.h"
 
+
+
+
 // true kalau syarat terpenuhi TERUS-MENERUS selama "lama" ms (anti salah deteksi)
 static bool tahan(bool syarat, unsigned long &mulai, unsigned long lama) {
     if (!syarat) {
@@ -76,7 +79,7 @@ void update_Key_PID() {
 }
 
 void reset_Penerbangan() {
-    state_sekarang = PRE_LAUNCH;
+ state_sekarang = ASCENT;   // drop test mode; ganti ke PRE_LAUNCH kalau pakai roket
     Key_PID1 = false;
     Mulai_Launch = Mulai_Key = Mulai_Apogee = Mulai_Landed = 0;
     Heading_Siap = false;

@@ -109,6 +109,16 @@ void setup() {
     delay(1000);            // tunggu sensor stabil
     Kalibrasi_BNO();        // 10 detik
     Init_Sensor_Timer();    // tetap jalan walaupun salah satu sensor error
+
+    
+        // Tambahan untuk drop test (mulai langsung ASCENT):
+    if (state_sekarang == ASCENT) {
+        Waktu_Launch = millis();
+        Ketinggian_Max = Ketinggian;
+        if (BNO_Flag == BNO_READY) {
+            set_Heading_Ref();
+        }
+    }
 }
 
 
