@@ -1,379 +1,157 @@
-# UAV Flight Controller — Rocket Glider
+# Flight_UAV
 
-Program kendali penerbangan UAV/Rocket Glider berbasis ESP32. Program ini menggunakan sensor BNO055 dan BMP280 untuk membaca orientasi, percepatan, tekanan udara, serta memperkirakan kondisi penerbangan.
+Flight controller berbasis **ESP32** untuk UAV bersayap elevon (dua servo). Sikap UAV dihitung dengan **quaternion** (aman dari gimbal lock), ketinggian dengan **Extended Kalman Filter** (BMP280 + akselerometer), dan sudut terbang dijaga oleh **PID dua mode**: menukik vertikal dan glide.
 
-Sistem ini dikembangkan sebagai bagian dari pembelajaran dan pengembangan teknologi embedded system, sensor fusion, dan sistem kendali penerbangan.
+> **Status: prototipe untuk drop test.** Driver MPU6050 baru diuji lewat simulasi. Lakukan uji di meja sebelum diterbangkan, dan baca bagian [Keselamatan dan masalah yang diketahui](#keselamatan-dan-masalah-yang-diketahui).
 
----
+## Fitur
 
-## Daftar Isi
+- Fusion accel + gyro MPU6050 buatan sendiri, data 200 Hz lewat FIFO
+- Loop kontrol 100 Hz dari hardware timer
+- Estimasi ketinggian dan kecepatan vertikal dengan EKF
+- State penerbangan otomatis: `PRE_LAUNCH → ASCENT → APOGEE → DESCENT → LANDED`
+- Dashboard dan perintah lewat Serial
+- Log penerbangan CSV (20 Hz) di LittleFS, diunduh lewat WiFi
 
-- [Fitur Utama](#fitur-utama)
-- [Arsitektur Sistem](#arsitektur-sistem)
-- [Struktur File](#struktur-file)
-- [Kebutuhan Hardware](#kebutuhan-hardware)
-- [Konfigurasi Pin](#konfigurasi-pin)
-- [Instalasi](#instalasi)
-- [Alur Kerja Program](#alur-kerja-program)
-- [Status Penerbangan](#status-penerbangan)
-- [Kalibrasi Sensor](#kalibrasi-sensor)
-- [Monitoring Serial](#monitoring-serial)
-- [Pengaturan Program](#pengaturan-program)
-- [Troubleshooting](#troubleshooting)
-- [Pengembangan Selanjutnya](#pengembangan-selanjutnya)
+## Perangkat keras
 
----
+| Komponen | Pin ESP32 | Catatan |
+|---|---|---|
+| MPU6050 (GY-521) | SDA 21, SCL 22 | AD0 ke GND (alamat `0x68`) |
+| BMP280 | SDA 21, SCL 22 | alamat `0x76` |
+| Servo kiri | GPIO 5 | |
+| Servo kanan | GPIO 19 | |
+| LED indikator IMU | GPIO 2 | LED onboard |
 
-## Fitur Utama
+Beri servo catu daya 5 V terpisah (BEC) dan satukan GND-nya dengan ESP32.
 
-| Fitur | Keterangan |
+Sumbu UAV: **X** = hidung, **Y** = sayap kiri, **Z** = punggung (atas).
+
+## Library
+
+Gunakan Arduino IDE dengan board package **ESP32** (dikembangkan dengan versi 3.2.0). Pasang dari Library Manager:
+
+- Adafruit Unified Sensor
+- Adafruit BusIO
+- Adafruit BMP280
+- Adafruit BNO055 (hanya untuk tipe `imu::Vector` dan `imu::Quaternion`, chip BNO055 tidak dipakai)
+- ESP32Servo
+
+`LittleFS`, `WiFi`, dan `WebServer` sudah termasuk di core ESP32.
+
+## Struktur file
+
+| File | Isi |
 |---|---|
-| Pembacaan Orientasi | Menggunakan BNO055 untuk membaca orientasi UAV |
-| Quaternion | Menggunakan quaternion untuk merepresentasikan orientasi |
-| Sensor Fusion | Menggabungkan data dari BNO055 dan BMP280 |
-| Extended Kalman Filter | Digunakan untuk memperkirakan ketinggian |
-| Filter Sensor | Mengurangi noise pada pembacaan sensor |
-| Kalibrasi Otomatis | Mengatur nilai awal dan referensi sensor |
-| Flight State Machine | Mengatur status penerbangan berdasarkan kondisi UAV |
-| PID Controller | Sistem kendali untuk mengatur orientasi |
-| Elevon Mixing | Mengatur keluaran dua servo |
-| Serial Dashboard | Menampilkan data sensor secara langsung |
-| Mounting Calibration | Mengoreksi perbedaan posisi pemasangan sensor |
+| `Flight_UAV.ino` | `setup()` dan `loop()` |
+| `config.h` | Semua pin dan parameter |
+| `types.h` | Enum dan struct |
+| `variables.h/.cpp` | Variabel dan objek global |
+| `mpu_imu.h/.cpp` | Driver MPU6050 dan fusion quaternion |
+| `sensor.h/.cpp` | Pembacaan sensor, timer, fusion ketinggian |
+| `filter.h/.cpp` | Moving average, Kalman, EKF |
+| `kalibrasi.h/.cpp` | Kalibrasi awal dan sudut pasang sensor |
+| `flight_state.h/.cpp` | State penerbangan dan "key" PID |
+| `control.h/.cpp` | PID quaternion dan mixer elevon |
+| `dashboard.h/.cpp` | Serial, perintah, LED |
+| `flight_log.h/.cpp` | Log CSV dan web server |
 
----
+> Nama seperti `bno`, `BNO_Flag`, dan `read_BNO()` dipertahankan dari versi awal. Semuanya sekarang membaca **MPU6050**.
 
-## Arsitektur Sistem
+## Cara kerja
 
-Sistem dibagi menjadi beberapa bagian agar program lebih mudah dikembangkan dan diperbaiki.
-
-```text
-                 ESP32 FLIGHT CONTROLLER
-                            |
-              +-------------+-------------+
-              |                           |
-           BNO055                      BMP280
-           (I2C)                        (I2C)
-              |                           |
-              +-------------+-------------+
-                            |
-                       SENSOR LAYER
-                            |
-                      FILTER PROCESSING
-                      - Moving Average
-                      - Kalman Filter
-                      - Extended Kalman Filter
-                            |
-                     FLIGHT STATE MACHINE
-                            |
-                       CONTROL SYSTEM
-                            |
-                       SERVO OUTPUT
-                            |
-                      SYSTEM MONITOR
-                      - Serial Dashboard
-                      - LED Indicator
+```
+MPU6050 ─► quaternion ─► posisi pasang ─► PID ─► mixer ─► servo
+   │                                       ▲
+   └─► akselerasi ─┐                  state & key
+BMP280 ─► tekanan ─┴─► EKF ─► ketinggian ──┘
 ```
 
----
+### State penerbangan
 
-## Struktur File
-
-Program dibagi menjadi beberapa file dengan fungsi yang berbeda.
-
-```text
-UAV_Teachnofeast_2027/
-│
-├── Main_UAV.ino
-│
-└── Flight_UAV/
-    ├── Flight_UAV.ino
-    ├── config.h
-    ├── types.h
-    ├── variables.h
-    ├── variables.cpp
-    ├── sensor.h
-    ├── sensor.cpp
-    ├── filter.h
-    ├── filter.cpp
-    ├── kalibrasi.h
-    ├── kalibrasi.cpp
-    ├── flight_state.h
-    ├── flight_state.cpp
-    ├── control.h
-    ├── control.cpp
-    ├── dashboard.h
-    └── dashboard.cpp
+```mermaid
+stateDiagram-v2
+    PRE_LAUNCH --> ASCENT: akselerasi dinamis > 5 m/s² (100 ms)
+    ASCENT --> APOGEE: turun > 2 m, atau timeout 15 s
+    APOGEE --> DESCENT
+    DESCENT --> LANDED: diam 5 s
 ```
 
-### Fungsi Setiap File
+Kode saat ini mulai dari `ASCENT` (mode drop test).
 
-| File | Fungsi |
+**Akselerasi dinamis** adalah selisih antara besar akselerasi terukur dan gravitasi.
+
+### Mode PID
+
+| Mode | Target | Aktif |
+|---|---|---|
+| `PID0` | Hidung -90° (vertikal), roll dikunci | Sejak awal |
+| `PID1` | Hidung -10° (glide), sayap rata | Setelah akselerasi dinamis > 5 m/s² selama 500 ms |
+
+`PID1` terkunci: sekali aktif, tidak kembali ke `PID0` sampai di-reset. Saat drop test, jatuh bebas (±9,8 m/s²) sudah melewati ambang ini, jadi `PID1` aktif kira-kira setengah detik setelah dilepas.
+
+Flap dibatasi ±25°. Flap netral kalau data IMU tidak valid atau state `LANDED`.
+
+## Cara pakai
+
+1. Buka `Flight_UAV.ino`, pilih board ESP32, lalu upload.
+2. Buka Serial Monitor pada **115200 baud**.
+3. **Diamkan UAV** saat menyala sampai muncul `KALIBRASI selesai` (sekitar 15 detik).
+4. Cek arah flap dengan menggerakkan UAV. Kalau terbalik, ubah `SERVO_KIRI_ARAH` atau `SERVO_KANAN_ARAH`.
+
+### Kalibrasi sudut pasang sensor
+
+Kirim `m`, ikuti petunjuk (`y` lanjut, `x` batal), lalu salin `MOUNT_ROLL_DEG`, `MOUNT_PITCH_DEG`, dan `MOUNT_YAW_DEG` ke `config.h`. Di mode drop test, `m` baru diterima setelah state `LANDED`.
+
+### Kalibrasi akselerometer (disarankan)
+
+1. Aktifkan sementara blok `Serial.printf` AX/AY/AZ yang dikomentari di `loop()`.
+2. Hadapkan tiap sumbu ke atas, lalu ke bawah, dan catat nilainya.
+3. Isi di `config.h`: `MPU_AKSEL_OFFSET = (maks + min) / 2` dan `MPU_AKSEL_SKALA = 19.613 / (maks - min)`.
+4. Komentari lagi blok tersebut.
+
+## Perintah Serial
+
+| Perintah | Fungsi |
 |---|---|
-| `config.h` | Menyimpan pengaturan dan parameter program |
-| `types.h` | Menyimpan tipe data dan struktur program |
-| `variables.h/.cpp` | Menyimpan variabel global dan objek sensor |
-| `sensor.h/.cpp` | Mengatur pembacaan sensor |
-| `filter.h/.cpp` | Mengolah dan menyaring data sensor |
-| `kalibrasi.h/.cpp` | Mengatur proses kalibrasi |
-| `flight_state.h/.cpp` | Mengatur status penerbangan |
-| `control.h/.cpp` | Mengatur proses kendali |
-| `dashboard.h/.cpp` | Menampilkan data melalui Serial Monitor |
-| `Flight_UAV.ino` | Program utama |
+| `r` | Reset state penerbangan |
+| `c` | Kalibrasi ulang (hanya `PRE_LAUNCH` / `LANDED`) |
+| `m` | Kalibrasi sudut pasang (hanya `PRE_LAUNCH` / `LANDED`) |
 
----
+**LED:** kedip pelan = IMU siap, kedip cepat = IMU bermasalah.
 
-## Kebutuhan Hardware
+**Dashboard** (tiap 100 ms): state, mode PID, status sensor, `CAL` (SYS, GYRO, ACCEL, MAG), roll/pitch/yaw, quaternion, tekanan, suhu, ketinggian, kecepatan vertikal, akselerasi dinamis, error PID, dan sudut flap. `CAL:3310` normal sebelum akselerometer dikalibrasi, `3330` sesudahnya.
 
-| Komponen | Keterangan |
-|---|---|
-| Mikrokontroler | ESP32-WROOM-32 |
-| IMU | BNO055 |
-| Barometer | BMP280 |
-| Aktuator | 2 buah servo |
-| Indikator | LED |
-| Catu Daya | Sumber daya dengan tegangan yang sesuai |
+## Log penerbangan
 
-### Library yang Dibutuhkan
+Perekaman mulai otomatis saat boot.
 
-```text
-Adafruit BNO055
-Adafruit BMP280
-Adafruit Unified Sensor
-ESP32Servo
-Wire
-```
+1. Sambungkan ke WiFi **`UAV-FlightLog`** (password bawaan `12345678`, sebaiknya ganti di `flight_log.cpp`).
+2. Buka `http://192.168.4.1`.
+3. Gunakan tombol Start, Stop, Clear, atau Download CSV.
 
-Library dapat dipasang melalui Arduino IDE pada menu Library Manager.
+Kolom: `ms,state,key_pid1,accel_dyn,alt_m,vz_ms,roll_deg,pitch_deg,yaw_deg,flap_l,flap_r`
 
----
+Log ditambahkan terus antar boot, jadi hapus sebelum tiap tes. Dengan partisi default, penyimpanan penuh setelah kira-kira 15 menit. Unduh hanya di darat, karena loop kontrol tertahan selama unduhan.
 
-## Konfigurasi Pin
+## Konfigurasi utama (`config.h`)
 
-Berikut konfigurasi pin yang digunakan dalam program.
+| Parameter | Default | Arti |
+|---|---|---|
+| `PID0_PITCH_DEG` / `PID1_PITCH_DEG` | -90 / -10 | Sudut target |
+| `KEY_ACCEL` / `KEY_TAHAN_MS` | 5.0 / 500 | Syarat pindah ke `PID1` |
+| `KEY_HARUS_APOGEE` | 0 | `1` = `PID1` hanya setelah apogee |
+| `FLAP_MAX_DEG` | 25 | Batas defleksi |
+| `PID*_KP/KI/KD` | lihat file | Gain awal, wajib di-tuning |
 
-| Fungsi | GPIO | Keterangan |
-|---|---:|---|
-| SDA | 21 | Jalur data I2C |
-| SCL | 22 | Jalur clock I2C |
-| Servo Kiri | 5 | Keluaran PWM |
-| Servo Kanan | 19 | Keluaran PWM |
-| LED BNO | 2 | Indikator status sensor |
+## Keselamatan dan masalah yang diketahui
 
-### Alamat I2C
+- **Flap bisa terkunci netral saat drop test.** Di mode `ASCENT`, kalau UAV tidak dilepas dalam ±20 detik setelah kalibrasi dan tetap diam, state menjadi `LANDED`. Solusinya, mulai dari `PRE_LAUNCH` (ubah di `variables.cpp` dan `reset_Penerbangan()`).
+- **`r` tidak mereset timer apogee.** Di mode `ASCENT`, state bisa langsung pindah ke `APOGEE`. Restart ESP32 sebelum tes.
+- **Untuk roket, wajib `KEY_HARUS_APOGEE 1`**, agar `PID1` tidak aktif saat motor masih mendorong.
+- **Yaw bersifat relatif** karena MPU6050 tidak punya magnetometer.
+- **Ketinggian bisa telat** dengan setting BMP280 saat ini (`FILTER_X16`, `STANDBY_MS_125`). Untuk terbang, coba `FILTER_X4`, `STANDBY_MS_1`, dan `BMP_PERIODE_MS 45`.
 
-| Sensor | Alamat |
-|---|---|
-| BNO055 | `0x28` |
-| BMP280 | `0x76` |
+## Pembuat
 
----
-
-## Instalasi
-
-### 1. Clone Repository
-
-Buka CMD atau terminal, kemudian jalankan:
-
-```bash
-git clone https://github.com/CasuariusSYC/UAV_Teachnofeast_2027.git
-```
-
-### 2. Buka Project
-
-Buka folder project menggunakan Arduino IDE.
-
-### 3. Install Library
-
-Pasang semua library yang dibutuhkan melalui Library Manager.
-
-### 4. Hubungkan ESP32
-
-Hubungkan ESP32 ke komputer dan pilih board serta port COM yang sesuai.
-
-### 5. Upload Program
-
-Lakukan proses compile dan upload melalui Arduino IDE.
-
-### 6. Buka Serial Monitor
-
-Gunakan baud rate:
-
-```text
-115200
-```
-
----
-
-## Alur Kerja Program
-
-Secara umum, program bekerja melalui beberapa tahap:
-
-1. **Inisialisasi**
-   - Mengaktifkan komunikasi I2C.
-   - Menginisialisasi sensor.
-   - Menyiapkan servo dan LED.
-   - Menyiapkan variabel program.
-
-2. **Pembacaan Sensor**
-   - Membaca orientasi dari BNO055.
-   - Membaca percepatan.
-   - Membaca tekanan dan suhu dari BMP280.
-
-3. **Pengolahan Data**
-   - Menyaring data sensor.
-   - Mengolah data orientasi.
-   - Memperkirakan ketinggian menggunakan sensor fusion.
-
-4. **Pengelolaan Status Penerbangan**
-   - Memantau perubahan kondisi penerbangan.
-   - Memperbarui status sistem.
-
-5. **Monitoring**
-   - Menampilkan data melalui Serial Monitor.
-   - Memantau kondisi sensor dan sistem.
-
----
-
-## Status Penerbangan
-
-Program menggunakan sistem yang disebut Flight State Machine. Sistem ini membagi kondisi penerbangan menjadi beberapa status.
-
-| Status | Keterangan |
-|---|---|
-| `PRE_LAUNCH` | UAV masih berada di darat |
-| `ASCENT` | UAV sedang mengalami kenaikan ketinggian |
-| `APOGEE` | Titik tertinggi penerbangan |
-| `DESCENT` | UAV sedang mengalami penurunan ketinggian |
-| `LANDED` | UAV terdeteksi sudah berada di darat |
-
-Setiap status memiliki kondisi tertentu yang digunakan untuk menentukan perubahan ke status berikutnya.
-
----
-
-## Kalibrasi Sensor
-
-Kalibrasi dilakukan untuk mendapatkan nilai awal dan referensi sensor sebelum sistem digunakan.
-
-### Kalibrasi Sensor Otomatis
-
-Proses ini mencakup:
-
-- Kalibrasi gyroscope BNO055.
-- Pengaturan referensi gravitasi.
-- Pengambilan tekanan udara awal BMP280.
-- Pengukuran noise sensor.
-
-### Kalibrasi Posisi Pemasangan
-
-Kalibrasi ini digunakan untuk menyesuaikan pembacaan BNO055 dengan posisi pemasangannya pada badan UAV.
-
-Dengan demikian, orientasi yang dibaca sensor dapat disesuaikan dengan koordinat badan UAV.
-
----
-
-## Monitoring Serial
-
-Program menyediakan tampilan data secara langsung melalui Serial Monitor.
-
-Contoh format data:
-
-```text
-PRE_LAUNCH PID0 BNO:1 BMP:1 CAL:3333 |
-RPY 0.5 -1.2 45.3 |
-Q 1.000 0.000 0.000 0.000 |
-P 101325.0 T 27.5 ALT 0.00 VZ 0.00 |
-ACC 0.12 |
-ERR 0.0 0.0 |
-FLAP 0.0 0.0
-```
-
-### Keterangan Data
-
-| Parameter | Keterangan |
-|---|---|
-| `PRE_LAUNCH` | Status penerbangan |
-| `PID0 / PID1` | Mode PID |
-| `BNO` | Status pembacaan BNO055 |
-| `BMP` | Status pembacaan BMP280 |
-| `CAL` | Status kalibrasi sensor |
-| `RPY` | Roll, Pitch, dan Yaw |
-| `Q` | Nilai quaternion |
-| `P` | Tekanan udara |
-| `T` | Suhu |
-| `ALT` | Perkiraan ketinggian |
-| `VZ` | Perkiraan kecepatan vertikal |
-| `ACC` | Percepatan dinamis |
-| `ERR` | Error orientasi |
-| `FLAP` | Data posisi flap |
-
----
-
-## Pengaturan Program
-
-Sebagian besar pengaturan program ditempatkan pada file `config.h`.
-
-Beberapa pengaturan yang tersedia:
-
-- Konfigurasi pin.
-- Interval pembacaan sensor.
-- Parameter filter.
-- Pengaturan kalibrasi.
-- Parameter PID.
-- Pengaturan servo.
-- Batas perubahan status penerbangan.
-
-Pemisahan ini bertujuan agar perubahan parameter dapat dilakukan tanpa harus mengubah banyak bagian program.
-
----
-
-## Troubleshooting
-
-| Masalah | Kemungkinan Penyebab |
-|---|---|
-| BNO055 tidak terdeteksi | Kesalahan wiring atau alamat I2C |
-| BMP280 tidak terdeteksi | Alamat I2C tidak sesuai |
-| Kalibrasi tidak stabil | Sensor bergerak selama proses kalibrasi |
-| Servo tidak bergerak | Masalah PWM atau catu daya |
-| Pembacaan sensor berisik | Noise atau pengaturan filter |
-| Serial Monitor tidak menampilkan data | Port COM atau baud rate tidak sesuai |
-
----
-
-## Pengembangan Selanjutnya
-
-Beberapa fitur yang direncanakan untuk pengembangan berikutnya:
-
-- [ ] Telemetri melalui WiFi.
-- [ ] Penyimpanan data menggunakan SD Card.
-- [ ] Pembuatan Ground Station GUI.
-- [ ] Blackbox untuk menyimpan data penerbangan.
-- [ ] Integrasi GPS.
-- [ ] Redundansi sensor.
-- [ ] Pengembangan sistem estimasi.
-- [ ] Peningkatan sistem keamanan hardware.
-
----
-
-## Prinsip Pengembangan
-
-1. **Modularitas:** Setiap bagian program memiliki tugas masing-masing.
-2. **Sensor Fusion:** Menggunakan beberapa sumber data untuk mendapatkan perkiraan kondisi sistem.
-3. **Quaternion:** Menggunakan quaternion untuk merepresentasikan orientasi.
-4. **State Machine:** Mengatur alur kerja berdasarkan kondisi sistem.
-5. **Maintainability:** Membuat program lebih mudah diperiksa, diperbaiki, dan dikembangkan.
-
----
-
-## Author
-
-**Andree**
-
-Mahasiswa Teknik Elektronika  
-Politeknik Elektronika Negeri Surabaya (PENS)
-Divisi Hardware EEPISAT
-
-Project: UAV Glider Teachnofeast 2027
-
----
-
-**Repository:** [UAV_Teachnofeast_2027](https://github.com/CasuariusSYC/UAV_Teachnofeast_2027)
+andreee
