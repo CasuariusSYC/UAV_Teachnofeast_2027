@@ -111,4 +111,9 @@
 #define SERVO_KANAN_ARAH        -1
 #define FLAP_MAX_DEG            25.0f
 
+
+
+
+
+
 #endif
