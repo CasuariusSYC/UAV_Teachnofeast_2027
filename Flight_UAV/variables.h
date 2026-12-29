@@ -4,7 +4,7 @@
 #ifndef VARIABLES_H
 #define VARIABLES_H
 
-//Inisialisasi Library
+// Inisialisasi Library
 #include <Wire.h>
 #include <Adafruit_Sensor.h>
 #include <Adafruit_BNO055.h>
@@ -12,10 +12,12 @@
 #include <Adafruit_BMP280.h>
 #include "config.h"
 #include "types.h"
+#include "mpu_imu.h"
 
-//object
+// object
 extern Adafruit_BMP280 bmp;
 extern Adafruit_BNO055 bno;
+extern MPU_IMU mpu;
 extern Servo Servo_kiri;
 extern Servo Servo_kanan;
 

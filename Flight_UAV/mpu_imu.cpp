@@ -7,7 +7,9 @@
 //  - bias gyro diperbarui otomatis saat UAV diam
 // =====================================================================
 #include "mpu_imu.h"
-
+#include <Arduino.h>
+#include <Wire.h>
+#include "config.h"
 namespace {
 constexpr uint8_t R_SMPLRT_DIV = 0x19, R_CONFIG = 0x1A, R_GYRO_CFG = 0x1B,
                   R_ACCEL_CFG = 0x1C, R_ACCEL_CFG2 = 0x1D, R_FIFO_EN = 0x23,
@@ -185,18 +187,19 @@ void MPU_IMU::perbarui() {
         return;
     }
 
-    if (isi >= 1000) {              // FIFO penuh (loop tertahan lama)
-        resetFifo();
-        imu::Vector<3> a, g;
-        if (bacaLangsung(a, g)) {
-            acc_ = a;
-            gyro_ = g - bias_;
-            t_data_ = millis();
-            if (fabsf(a.magnitude() / g_ref_ - 1.0f) < MPU_DIAM_G && gyro_.magnitude() < 10)
-                selaraskan(a);
+    // tadinya: if (isi >= 1000) {
+    if (isi >= ((id_ == 0x70 || id_ == 0x71 || id_ == 0x73) ? 500 : 1000)) {
+            resetFifo();
+            imu::Vector<3> a, g;
+            if (bacaLangsung(a, g)) {
+                acc_ = a;
+                gyro_ = g - bias_;
+                t_data_ = millis();
+                if (fabsf(a.magnitude() / g_ref_ - 1.0f) < MPU_DIAM_G && gyro_.magnitude() < 10)
+                    selaraskan(a);
+            }
+            return;
         }
-        return;
-    }
 
     imu::Vector<3> total_a, total_g;
     int n = 0;

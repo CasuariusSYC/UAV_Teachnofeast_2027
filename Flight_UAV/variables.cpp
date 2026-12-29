@@ -2,7 +2,7 @@
 //  variables.cpp  -  VARIABLE
 // =====================================================================
 #include "variables.h"
-
+#include "mpu_imu.h"
 //object
 Adafruit_BMP280 bmp;
 Adafruit_BNO055 bno = Adafruit_BNO055(BNO_SENSOR_ID, BNO_ALAMAT);
@@ -72,3 +72,6 @@ float Flap_Kiri = 0.0f, Flap_Kanan = 0.0f;
 // Timer
 hw_timer_t *SensorTimer = NULL;
 volatile bool Sensor_Update = false;
+
+MPU_IMU mpu(MPU_ALAMAT);
+

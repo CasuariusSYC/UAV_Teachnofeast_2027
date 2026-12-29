@@ -112,8 +112,50 @@
 #define FLAP_MAX_DEG            25.0f
 
 
+#define MPU_ALAMAT              0x68
+#define MPU_REG_PWR_MGMT_1      0x6B
+#define MPU_REG_GYRO_CONFIG     0x1B
+#define MPU_REG_ACCEL_CONFIG    0x1C
+#define MPU_REG_DATA_START      0x3B
+
+// ±2g -> 16384 LSB/g, ±250 dps -> 131 LSB/(deg/s)
+// (Ganti ke 0x10 / 8192 kalau drop test sering clipping di ±2g)
+#define MPU_ACCEL_SENS          16384.0f
+#define MPU_GYRO_SENS           131.0f
+
+#define MAHONY_KP               1.0f
+#define MAHONY_KI               0.05f
+#define MAHONY_ACCEL_TOL_G      1.5f
 
 
+#define MPU_DIAM_G              0.05f   // syarat "diam"
+#define MPU_DIAM_DPS            1.5f
+#define MPU_DIAM_S              1.5f
+#define MPU_BIAS_TAU            5.0f    // detik
+#define MPU_KALIB_GOYANG_DPS    1.5f
+
+// kalibrasi accelerometer 6 posisi
+#define MPU_AKSEL_OFFSET_X      0.0f    // m/s2
+#define MPU_AKSEL_OFFSET_Y      0.0f
+#define MPU_AKSEL_OFFSET_Z      0.0f
+#define MPU_AKSEL_SKALA_X       1.0f
+#define MPU_AKSEL_SKALA_Y       1.0f
+
+#define MPU_AKSEL_OFFSET_X      0.0f    // m/s2
+#define MPU_AKSEL_OFFSET_Y      0.0f
+#define MPU_AKSEL_OFFSET_Z      0.0f
+#define MPU_AKSEL_SKALA_X       1.0f
+#define MPU_AKSEL_SKALA_Y       1.0f
+#define MPU_AKSEL_SKALA_Z       1.0f
+
+// ---------------------- MPU_IMU (Mahony) -------------------
+#define MPU_SAMPLE_HZ           100
+#define MPU_I2C_HZ              100000
+#define MPU_ACC_TOLERANSI       1.5f        // m/s^2 selisih dari gravitasi
+#define MPU_LAJU_MAX            180.0f      // deg/s batas koreksi accel
+#define MPU_ACC_TAHAN_S         0.2f        // detik syarat layak bertahan
+#define MPU_KP_DIAM             2.0f        // gain Mahony saat diam
+#define MPU_KP                  0.8f        // gain Mahony saat bergerak
 
 
 #endif
